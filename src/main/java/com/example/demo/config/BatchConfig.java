@@ -4,60 +4,50 @@ import com.example.demo.entity.Product;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.batch.core.Job;
 import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
 import org.springframework.batch.core.job.builder.JobBuilder;
-import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.builder.StepBuilder;
-import org.springframework.batch.item.Chunk;
-import org.springframework.batch.item.ItemWriter;
 import org.springframework.batch.item.database.JpaPagingItemReader;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.batch.core.repository.JobRepository;
 
 @Configuration
+@EnableBatchProcessing
 public class BatchConfig {
 
     @Bean
-    public JpaPagingItemReader<Product> productReader(EntityManagerFactory entityManagerFactory) {
+    public JpaPagingItemReader<Product> reader(EntityManagerFactory emf) {
+
         JpaPagingItemReader<Product> reader = new JpaPagingItemReader<>();
-        reader.setName("productReader");
-        reader.setEntityManagerFactory(entityManagerFactory);
-        reader.setQueryString("SELECT p FROM Product p ORDER BY p.id");
+        reader.setEntityManagerFactory(emf);
+        reader.setQueryString("SELECT p FROM Product p");
         reader.setPageSize(5);
+
         return reader;
     }
 
     @Bean
-    public ItemWriter<Product> productWriter() {
-        return new ItemWriter<Product>() {
-            @Override
-            public void write(Chunk<? extends Product> chunk) {
-                System.out.println("[BATCH] Processing Chunk Size: " + chunk.size());
-                for (Product product : chunk) {
-                    System.out.println("[BATCH] Product: " + product.getName()
-                            + " | Stock: " + product.getStock()
-                            + " | Price: " + product.getPrice());
-                }
-            }
-        };
-    }
+    public Step step(JobRepository jobRepository,
+                     PlatformTransactionManager tx,
+                     JpaPagingItemReader<Product> reader) {
 
-    @Bean
-    public Step productStep(JobRepository jobRepository,
-                            PlatformTransactionManager transactionManager,
-                            JpaPagingItemReader<Product> productReader,
-                            ItemWriter<Product> productWriter) {
-        return new StepBuilder("product-step", jobRepository)
-                .<Product, Product>chunk(5, transactionManager)
-                .reader(productReader)
-                .writer(productWriter)
+        return new StepBuilder("step", jobRepository)
+                .<Product, Product>chunk(5, tx)
+                .reader(reader)
+                .writer(items -> {
+                    System.out.println("Processing chunk:");
+                    items.forEach(p -> System.out.println(p.getName()));
+                })
                 .build();
     }
 
     @Bean
-    public Job productJob(JobRepository jobRepository, Step productStep) {
-        return new JobBuilder("product-job", jobRepository)
-                .start(productStep)
+    public Job job(JobRepository jobRepository, Step step) {
+
+        return new JobBuilder("productJob", jobRepository)
+                .start(step)
                 .build();
     }
 }

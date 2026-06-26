@@ -2,68 +2,62 @@ package com.example.demo.service;
 
 import com.example.demo.entity.Product;
 import com.example.demo.repository.ProductRepository;
-import jakarta.transaction.Transactional;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.cache.annotation.*;
 import org.springframework.stereotype.Service;
+import jakarta.transaction.Transactional;
 
 import java.util.List;
 
 @Service
 public class ProductService {
 
-    private final ProductRepository productRepository;
-    private final NotificationService notificationService;
+    private final ProductRepository repo;
+    private final NotificationService notify;
 
-    public ProductService(ProductRepository productRepository,
-                          NotificationService notificationService) {
-        this.productRepository = productRepository;
-        this.notificationService = notificationService;
+    public ProductService(ProductRepository repo,
+                          NotificationService notify) {
+        this.repo = repo;
+        this.notify = notify;
     }
 
-    public List<Product> findAll() {
-        return productRepository.findAll();
+
+    @Cacheable("products")
+    public List<Product> getAll() {
+        System.out.println("DB CALL: getAll");
+        return repo.findAll();
     }
 
-    public Product createProduct(String name, int stock, double price) {
-        return productRepository.save(new Product(name, stock, price));
-    }
-
-    public Product resetProduct(Long productId, int stock) {
-        Product product = productRepository.findById(productId)
+    
+    @Cacheable(value = "product", key = "#id")
+    public Product getById(Long id) {
+        return repo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Product not found"));
-        product.setStock(stock);
-        return productRepository.save(product);
     }
+
+    
+    @CacheEvict(value = {"products", "product"}, allEntries = true)
+    public Product create(Product p) {
+        return repo.save(p);
+    }
+
 
     @Transactional
-    public void buyProduct(Long productId) {
-        Product product = productRepository.findById(productId)
+    @CacheEvict(value = {"products", "product"}, allEntries = true)
+    public void buy(Long id) {
+
+        Product p = repo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Product not found"));
 
-        if (product.getStock() <= 0) {
+        if (p.getStock() <= 0) {
             throw new RuntimeException("Out of stock");
         }
 
-        product.setStock(product.getStock() - 1);
-        productRepository.save(product);
+        p.setStock(p.getStock() - 1);
 
-        // Async background task: user should not wait for notification/invoice/email.
-        notificationService.sendOrderNotification(productId);
-    }
+        repo.save(p);
 
-    public void safeBuy(Long productId) {
-        int retries = 3;
+        notify.send(id);
 
-        while (retries > 0) {
-            try {
-                buyProduct(productId);
-                return;
-            } catch (ObjectOptimisticLockingFailureException e) {
-                retries--;
-                System.out.println("Optimistic lock conflict detected. Retrying... remaining retries = " + retries);
-            }
-        }
-
-        throw new RuntimeException("Purchase failed after retries because of concurrent update conflict");
+        System.out.println("SUCCESS");
     }
 }

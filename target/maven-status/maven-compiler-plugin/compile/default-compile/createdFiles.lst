@@ -1,0 +1,11 @@
+com\example\demo\DemoApplication.class
+com\example\demo\service\ProductService.class
+com\example\demo\controller\LoadTestController.class
+com\example\demo\controller\LoadDistributionController.class
+com\example\demo\controller\BatchController.class
+com\example\demo\repository\ProductRepository.class
+com\example\demo\service\DistributedLockService.class
+com\example\demo\service\NotificationService.class
+com\example\demo\entity\Product.class
+com\example\demo\config\BatchConfig.class
+com\example\demo\controller\ProductController.class
